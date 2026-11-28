@@ -1,0 +1,137 @@
+===========assembler.py==============
+
+
+import sys
+
+# Predefined Hack symbols
+symbols = {
+    "SP": 0, "LCL": 1, "ARG": 2,
+    "THIS": 3, "THAT": 4,
+    "SCREEN": 16384, "KBD": 24576
+}
+
+for i in range(16):
+    symbols["R" + str(i)] = i
+
+# C-instruction tables
+comp = {
+    "0": "0101010", "1": "0111111", "-1": "0111010",
+    "D": "0001100", "A": "0110000", "M": "1110000",
+    "!D": "0001101", "!A": "0110001", "!M": "1110001",
+    "-D": "0001111", "-A": "0110011", "-M": "1110011",
+    "D+1": "0011111", "A+1": "0110111", "M+1": "1110111",
+    "D-1": "0001110", "A-1": "0110010", "M-1": "1110010",
+    "D+A": "0000010", "D+M": "1000010",
+    "D-A": "0010011", "D-M": "1010011",
+    "A-D": "0000111", "M-D": "1000111",
+    "D&A": "0000000", "D&M": "1000000",
+    "D|A": "0010101", "D|M": "1010101"
+}
+
+dest = {
+    "": "000", "M": "001", "D": "010",
+    "MD": "011", "A": "100", "AM": "101",
+    "AD": "110", "AMD": "111"
+}
+
+jump = {
+    "": "000", "JGT": "001", "JEQ": "010",
+    "JGE": "011", "JLT": "100", "JNE": "101",
+    "JLE": "110", "JMP": "111"
+}
+
+
+def clean_lines(filename):
+    with open(filename, "r") as file:
+        lines = file.readlines()
+
+    result = []
+    for line in lines:
+        line = line.split("//")[0].strip()
+        if line:
+            result.append(line)
+
+    return result
+
+
+def assemble(filename):
+    global symbols
+
+    lines = clean_lines(filename)
+    custom_symbols = {}
+
+    # FIRST PASS: Find labels
+    rom_address = 0
+
+    for line in lines:
+        if line.startswith("(") and line.endswith(")"):
+            label = line[1:-1]
+            symbols[label] = rom_address
+            custom_symbols[label] = rom_address
+        else:
+            rom_address += 1
+
+    # SECOND PASS: Generate binary code
+    ram_address = 16
+    output = []
+
+    for line in lines:
+
+        if line.startswith("("):
+            continue
+
+        if line.startswith("@"):
+            value = line[1:]
+
+            if value.isdigit():
+                address = int(value)
+            else:
+                if value not in symbols:
+                    symbols[value] = ram_address
+                    custom_symbols[value] = ram_address
+                    ram_address += 1
+
+                address = symbols[value]
+
+            output.append(format(address, "016b"))
+
+        else:
+            d = ""
+            j = ""
+
+            if "=" in line:
+                d, line = line.split("=")
+
+            if ";" in line:
+                c, j = line.split(";")
+            else:
+                c = line
+
+            c = c.strip()
+            d = d.strip()
+            j = j.strip()
+
+            binary = "111" + comp[c] + dest[d] + jump[j]
+            output.append(binary)
+
+    # Save .hack file
+    hack_file = filename.replace(".asm", ".hack")
+
+    with open(hack_file, "w") as file:
+        file.write("\n".join(output) + "\n")
+
+    # Save labels and variables
+    with open("symbols.txt", "w") as file:
+        for name, address in custom_symbols.items():
+            file.write(name + " = " + str(address) + "\n")
+
+    print("Assembly successful!")
+    print("Output:", hack_file)
+    print("Symbols saved in symbols.txt")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print("Usage: python assembler.py filename.asm")
+    else:
+        assemble(sys.argv[1])
